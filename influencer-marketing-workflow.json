@@ -1,0 +1,649 @@
+{
+  "name": "Influencer Marketing Lead Generation",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "4fa2d6d8-8f9c-4e8a-9b3c-2d1e5f7a9c4b",
+      "name": "Trigger - Daily Schedule",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [250, 100],
+      "webhookId": null,
+      "disabled": false,
+      "credentials": {},
+      "settings": {
+        "mode": "cron",
+        "cronExpression": "0 9 * * *"
+      }
+    },
+    {
+      "parameters": {
+        "actor": "20nRTxLD3a3jIlZbZ",
+        "mode": "default",
+        "input": {
+          "searchQueries": [
+            "skincare india",
+            "fashion india",
+            "supplements india",
+            "fitness india",
+            "jewellery india",
+            "saas",
+            "ai tools",
+            "ecommerce",
+            "d2c brands"
+          ],
+          "maxResultsPerQuery": 20,
+          "activeStatus": "ACTIVE",
+          "sortBy": "SORT_BY_TOTAL_IMPRESSIONS",
+          "enrichWithAdDetails": true
+        }
+      },
+      "id": "apify-meta-ads-scraper",
+      "name": "Apify Meta Ads Scraper",
+      "type": "n8n-nodes-base.apify",
+      "typeVersion": 1,
+      "position": [450, 100],
+      "webhookId": null,
+      "disabled": false,
+      "credentials": {
+        "apifyApi": "apify_connection"
+      }
+    },
+    {
+      "parameters": {
+        "functionCode": "// Store run ID and dataset ID for later use\nconst runId = $response.body.id;\nconst datasetId = $response.body.defaultDatasetId;\n\nreturn {\n  runId: runId,\n  datasetId: datasetId,\n  status: $response.body.status,\n  timestamp: new Date().toISOString()\n};"
+      },
+      "id": "store-run-metadata",
+      "name": "Store Run Metadata",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [650, 100],
+      "webhookId": null,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $node[\"store-run-metadata\"].json.runId }}",
+        "method": "GET",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "credentials": {
+          "httpBasicAuth": "apify_api_key"
+        },
+        "options": {}
+      },
+      "id": "check-apify-status",
+      "name": "Check Apify Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [850, 100],
+      "webhookId": null,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "functionCode": "// Check if run is still processing\nif ($node[\"check-apify-status\"].json.status !== \"SUCCEEDED\") {\n  return false; // Keep looping\n}\nreturn true; // Status is SUCCEEDED, exit loop"
+      },
+      "id": "is-status-succeeded",
+      "name": "Is Status SUCCEEDED?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [1050, 100],
+      "webhookId": null,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "timeUnit": "seconds",
+        "amount": 10
+      },
+      "id": "wait-10-seconds",
+      "name": "Wait 10 Seconds",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [1050, 250],
+      "webhookId": null,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/datasets/{{ $node[\"store-run-metadata\"].json.datasetId }}/items?clean=true",
+        "method": "GET",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "credentials": {
+          "httpBasicAuth": "apify_api_key"
+        },
+        "options": {}
+      },
+      "id": "fetch-dataset-items",
+      "name": "Fetch Dataset Items",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1250, 100],
+      "webhookId": null,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "functionCode": "// Parse and structure the dataset items\nconst items = Array.isArray($response.body) ? $response.body : $response.body.items || [];\n\nconst processedItems = items.map(item => ({\n  ad_id: item.adId || item.id || '',\n  company_name: item.advertiserName || item.advertiser || '',\n  page_name: item.pageName || '',\n  page_profile_uri: item.pageProfileUri || '',\n  instagram_username: item.instagramHandle || '',\n  category: item.adCategory || item.category || '',\n  ad_url: item.adUrl || item.adLink || '',\n  ad_text: item.adText || item.text || '',\n  website: item.website || item.advertiserWebsite || '',\n  total_impressions: item.totalImpressions || 0,\n  spend_estimate: item.spendEstimate || '',\n  first_seen: item.firstSeen || '',\n  last_seen: item.lastSeen || ''\n}));\n\nreturn processedItems;"
+      },
+      "id": "parse-dataset-items",
+      "name": "Parse Dataset Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [1450, 100],
+      "webhookId": null,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "mode": "append",
+        "authentication": "oauth2",
+        "spreadsheetId": "={{ $env.GOOGLE_SHEET_ID }}",
+        "sheetName": "Processed Ads",
+        "range": "A:C",
+        "values": "ad_id,date_processed,status",
+        "credentials": {
+          "oauth2": "google_sheets_oauth2"
+        }
+      },
+      "id": "get-processed-ads",
+      "name": "Get Processed Ads Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [1650, 100],
+      "webhookId": null,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract processed Ad IDs\nconst processedItems = $node[\"get-processed-ads\"].json.data || [];\nconst processedAdIds = new Set(\n  processedItems\n    .slice(1) // Skip header\n    .map(row => row[0]) // Get first column (ad_id)\n    .filter(id => id)\n);\n\nreturn {\n  processedAdIds: Array.from(processedAdIds),\n  count: processedAdIds.size\n};"
+      },
+      "id": "extract-processed-ids",
+      "name": "Extract Processed IDs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [1850, 100],
+      "webhookId": null,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "jsCode": "// Filter out already processed ads\nconst allAds = $node[\"parse-dataset-items\"].json;\nconst processedIds = $node[\"extract-processed-ids\"].json.processedAdIds;\n\nconst newAds = allAds.filter(ad => !processedIds.includes(ad.ad_id));\n\nreturn {\n  total_ads: allAds.length,\n  processed_ads_count: processedIds.length,\n  new_ads_count: newAds.length,\n  new_ads: newAds\n};"
+      },
+      "id": "filter-new-ads",
+      "name": "Filter New Ads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [2050, 100],
+      "webhookId": null,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "loopExpression": "={{ $node[\"filter-new-ads\"].json.new_ads }}"
+      },
+      "id": "loop-through-ads",
+      "name": "Loop Through Ads",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [2250, 100],
+      "webhookId": null,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "method": "POST",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "credentials": {
+          "httpHeaderAuth": "openrouter_api_key"
+        },
+        "headers": {
+          "HTTP-Referer": "n8n-influencer-marketing"
+        },
+        "bodyParametersUi": "json",
+        "body": "={\n  \"model\": \"openai/gpt-3.5-turbo\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are an influencer marketing lead qualification expert. Analyze companies spending on Meta Ads and determine if they are suitable influencer marketing prospects.\\n\\nTARGET INDUSTRIES:\\n- D2C brands\\n- SaaS\\n- AI tools\\n- Ecommerce\\n- Beauty & Skincare\\n- Health & Wellness\\n- Fitness\\n- Education\\n- Consumer apps\\n- Fast-growing startups\\n\\nAVOID:\\n- Governments\\n- Newspapers\\n- Banks\\n- Political organizations\\n- Universities\\n- Large enterprises (unless they have consumer brands division)\\n\\nSCORING RULES:\\n90-100 = High priority D2C or growth brand\\n80-89 = SaaS, AI, consumer apps\\n70-79 = Emerging growth companies\\n50-69 = Possible prospects\\n0-49 = Ignore\\n\\nAlways respond with ONLY valid JSON, no markdown.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Analyze this company:\\n\\nCompany Name: {{ $item.json.company_name }}\\nCategory: {{ $item.json.category }}\\nAd Text: {{ $item.json.ad_text }}\\nWebsite: {{ $item.json.website }}\\nInstagram: {{ $item.json.instagram_username }}\\n\\nProvide qualification in JSON format:\\n{\\n  \\\"company_name\\\": \\\"\\\",\\n  \\\"industry\\\": \\\"\\\",\\n  \\\"lead_score\\\": 0,\\n  \\\"should_target\\\": false,\\n  \\\"priority\\\": \\\"\\\",\\n  \\\"budget_potential\\\": \\\"\\\",\\n  \\\"influencer_marketing_fit\\\": \\\"\\\",\\n  \\\"reason\\\": \\\"\\\"\\n}\"\n    }\n  ],\n  \"temperature\": 0.7,\n  \"max_tokens\": 500\n}"
+      },
+      "id": "openrouter-ai-qualification",
+      "name": "OpenRouter AI Qualification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [2450, 100],
+      "webhookId": null,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract AI response\nconst response = $node[\"openrouter-ai-qualification\"].json;\nconst content = response.choices[0].message.content;\n\n// Try to parse the JSON response\nlet aiQualification;\ntry {\n  aiQualification = JSON.parse(content);\n} catch (e) {\n  // If parsing fails, try to extract JSON from text\n  const jsonMatch = content.match(/\\{[^{}]*\\}/);\n  aiQualification = jsonMatch ? JSON.parse(jsonMatch[0]) : {\n    company_name: $item.json.company_name,\n    industry: 'Unknown',\n    lead_score: 0,\n    should_target: false,\n    priority: 'Low',\n    budget_potential: 'Unknown',\n    influencer_marketing_fit: 'Unknown',\n    reason: 'Failed to parse AI response'\n  };\n}\n\nreturn aiQualification;"
+      },
+      "id": "parse-ai-response",
+      "name": "Parse AI Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [2650, 100],
+      "webhookId": null,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "jsCode": "// Combine ad data with AI qualification\nconst adData = $item.json;\nconst aiData = $node[\"parse-ai-response\"].json;\n\nreturn {\n  ...adData,\n  ...aiData,\n  date: new Date().toISOString().split('T')[0],\n  lead_score: aiData.lead_score || 0,\n  should_target: aiData.should_target || false\n};"
+      },
+      "id": "merge-ad-with-ai",
+      "name": "Merge Ad with AI Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [2850, 100],
+      "webhookId": null,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "={{ $node[\"merge-ad-with-ai\"].json.lead_score }}",
+            "operator": {
+              "name": "filter.operator.gte",
+              "type": "number",
+              "operation": "gte"
+            },
+            "rightValue": 75
+          },
+          "combinator": "and",
+          "type": "object"
+        },
+        "loopExpression": "",
+        "skipOnNoInput": false
+      },
+      "id": "check-should-qualify",
+      "name": "Check Should Qualify",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [3050, 100],
+      "webhookId": null,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "mode": "append",
+        "authentication": "oauth2",
+        "spreadsheetId": "={{ $env.GOOGLE_SHEET_ID }}",
+        "sheetName": "Qualified Leads",
+        "range": "A:N",
+        "values": "={{ [\n  $node[\"merge-ad-with-ai\"].json.date,\n  $node[\"merge-ad-with-ai\"].json.company_name,\n  $node[\"merge-ad-with-ai\"].json.industry,\n  $node[\"merge-ad-with-ai\"].json.lead_score,\n  $node[\"merge-ad-with-ai\"].json.priority,\n  $node[\"merge-ad-with-ai\"].json.budget_potential,\n  $node[\"merge-ad-with-ai\"].json.influencer_marketing_fit,\n  $node[\"merge-ad-with-ai\"].json.page_profile_uri,\n  $node[\"merge-ad-with-ai\"].json.instagram_username,\n  $node[\"merge-ad-with-ai\"].json.category,\n  $node[\"merge-ad-with-ai\"].json.ad_id,\n  $node[\"merge-ad-with-ai\"].json.ad_url,\n  $node[\"merge-ad-with-ai\"].json.website,\n  $node[\"merge-ad-with-ai\"].json.reason\n] }}",
+        "credentials": {
+          "oauth2": "google_sheets_oauth2"
+        }
+      },
+      "id": "save-qualified-lead",
+      "name": "Save Qualified Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [3250, 50],
+      "webhookId": null,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "mode": "append",
+        "authentication": "oauth2",
+        "spreadsheetId": "={{ $env.GOOGLE_SHEET_ID }}",
+        "sheetName": "Trash Leads",
+        "range": "A:E",
+        "values": "={{ [\n  $node[\"merge-ad-with-ai\"].json.date,\n  $node[\"merge-ad-with-ai\"].json.company_name,\n  $node[\"merge-ad-with-ai\"].json.ad_id,\n  $node[\"merge-ad-with-ai\"].json.lead_score,\n  $node[\"merge-ad-with-ai\"].json.reason\n] }}",
+        "credentials": {
+          "oauth2": "google_sheets_oauth2"
+        }
+      },
+      "id": "save-trash-lead",
+      "name": "Save Trash Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [3250, 200],
+      "webhookId": null,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "mode": "append",
+        "authentication": "oauth2",
+        "spreadsheetId": "={{ $env.GOOGLE_SHEET_ID }}",
+        "sheetName": "Processed Ads",
+        "range": "A:C",
+        "values": "={{ [\n  $node[\"merge-ad-with-ai\"].json.ad_id,\n  new Date().toISOString().split('T')[0],\n  'processed'\n] }}",
+        "credentials": {
+          "oauth2": "google_sheets_oauth2"
+        }
+      },
+      "id": "mark-as-processed",
+      "name": "Mark as Processed",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [3450, 100],
+      "webhookId": null,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "errorOutput": "{{ $error }}",
+        "continueOnError": true
+      },
+      "id": "error-handler",
+      "name": "Error Handler",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [3450, 350],
+      "webhookId": null,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "jsCode": "// Log error but continue workflow\nconst errorMsg = $node[\"error-handler\"].json.error || 'Unknown error';\nconsole.error('Workflow error:', errorMsg);\n\nreturn {\n  error: errorMsg,\n  timestamp: new Date().toISOString(),\n  status: 'error_logged_continue'\n};"
+      },
+      "id": "log-error-continue",
+      "name": "Log Error Continue",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [3650, 350],
+      "webhookId": null,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "jsCode": "// Final summary\nreturn {\n  workflow: 'Influencer Marketing Lead Generation',\n  completed_at: new Date().toISOString(),\n  status: 'completed',\n  total_ads_processed: $node[\"filter-new-ads\"].json.new_ads_count,\n  timestamp: new Date().toISOString()\n};"
+      },
+      "id": "workflow-complete",
+      "name": "Workflow Complete",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [3650, 100],
+      "webhookId": null,
+      "disabled": false
+    }
+  ],
+  "connections": {
+    "Trigger - Daily Schedule": {
+      "main": [
+        [
+          {
+            "node": "Apify Meta Ads Scraper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify Meta Ads Scraper": {
+      "main": [
+        [
+          {
+            "node": "Store Run Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Run Metadata": {
+      "main": [
+        [
+          {
+            "node": "Check Apify Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Apify Status": {
+      "main": [
+        [
+          {
+            "node": "Is Status SUCCEEDED?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Status SUCCEEDED?": {
+      "main": [
+        [
+          {
+            "node": "Fetch Dataset Items",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait 10 Seconds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 10 Seconds": {
+      "main": [
+        [
+          {
+            "node": "Check Apify Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Dataset Items": {
+      "main": [
+        [
+          {
+            "node": "Parse Dataset Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Dataset Items": {
+      "main": [
+        [
+          {
+            "node": "Get Processed Ads Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Processed Ads Sheet": {
+      "main": [
+        [
+          {
+            "node": "Extract Processed IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Processed IDs": {
+      "main": [
+        [
+          {
+            "node": "Filter New Ads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter New Ads": {
+      "main": [
+        [
+          {
+            "node": "Loop Through Ads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Through Ads": {
+      "main": [
+        [
+          {
+            "node": "OpenRouter AI Qualification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter AI Qualification": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Response": {
+      "main": [
+        [
+          {
+            "node": "Merge Ad with AI Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Ad with AI Data": {
+      "main": [
+        [
+          {
+            "node": "Check Should Qualify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Should Qualify": {
+      "main": [
+        [
+          {
+            "node": "Save Qualified Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save Trash Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Qualified Lead": {
+      "main": [
+        [
+          {
+            "node": "Mark as Processed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Trash Lead": {
+      "main": [
+        [
+          {
+            "node": "Mark as Processed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as Processed": {
+      "main": [
+        [
+          {
+            "node": "Workflow Complete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Handler": {
+      "main": [
+        [
+          {
+            "node": "Log Error Continue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "nodeTypes": [],
+  "pinData": {},
+  "versionId": "1",
+  "meta": {
+    "instanceId": "influencer-marketing-lead-gen-v1",
+    "templateId": "influencer-marketing-v1"
+  },
+  "credentials": {
+    "apify_connection": {
+      "data": {
+        "apiToken": "{{ env.APIFY_API_TOKEN }}"
+      },
+      "name": "Apify API",
+      "type": "apifyApi"
+    },
+    "apify_api_key": {
+      "data": {
+        "authentication": "bearerToken",
+        "credentialsSecret": "{{ env.APIFY_API_TOKEN }}"
+      },
+      "name": "Apify Bearer Token",
+      "type": "httpHeaderAuth"
+    },
+    "openrouter_api_key": {
+      "data": {
+        "credentialsSecret": "Authorization: Bearer {{ env.OPENROUTER_API_KEY }}"
+      },
+      "name": "OpenRouter API Key",
+      "type": "httpHeaderAuth"
+    },
+    "google_sheets_oauth2": {
+      "data": {
+        "credentialsSecret": "{{ env.GOOGLE_SHEETS_OAUTH_TOKEN }}"
+      },
+      "name": "Google Sheets OAuth2",
+      "type": "oAuth2"
+    }
+  },
+  "settings": {
+    "timezone": "UTC",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "executionTimeout": 3600,
+    "maxRetries": 2
+  }
+}
